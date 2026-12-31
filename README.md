@@ -45,6 +45,7 @@ The live template accepts up to 500 supplied records and 300 citations subject t
 
 ## Project and feedback
 
+- [Join the Product Hunt discussion: how do you verify citations in RAG?](https://www.producthunt.com/p/knowledge-ai-exact-citation/how-do-you-verify-ai-generated-citations-in-rag-pipelines) — share practical feedback on quotation attribution and automation.
 - [Exact Citation on Apify](https://apify.com/knowledge.ai/knowledge-exact-citation)
 - [File an issue for integration feedback](https://github.com/lucasnaca/knowledge-ai-exact-citation-n8n/issues)
 

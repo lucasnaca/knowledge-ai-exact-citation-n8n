@@ -45,6 +45,22 @@ Invalid input receives HTTP 400; an unavailable/inconsistent Actor report or unc
 
 The live template accepts up to 500 supplied records and 300 citations subject to its total payload bound. Inputs use opaque report IDs and explicit revision numbers. The exported workflow does not save successful or failed execution data, and the Data Table receives only audit metadata, not quotation or source text. Review your own n8n and Apify retention, privacy and billing settings before using real content.
 
+## Consume the webhook response safely
+
+The HTTP status alone is not the editorial gate. In particular, both completed PASS and completed FAIL can return HTTP 200. For the live workflow, inspect the JSON fields as well as the HTTP status.
+
+| HTTP status | `decision` | Consumer action |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | Stop; correct the input issues. No Actor call or ledger insert on this branch. |
+| 200 | `READY_FOR_EDITORIAL_REVIEW` | Route to a human editor only when `mayContinue: true`, `previewOnly: false`, `actorGate: "PASS"` and `ledgerRecorded: true` are all present. |
+| 200 | `HOLD_FOR_CORRECTION` | Stop; inspect `corrections`, check the intended source, correct and increment the revision before resubmitting. |
+| 502 | `AUDIT_UNAVAILABLE` | Stop; the Actor request/report could not be verified. A recorded ledger row is not a successful audit. |
+| 503 | `AUDIT_LEDGER_UNAVAILABLE` | Stop; the ledger write is unconfirmed. The Actor may already have run. |
+
+The recorded decision includes `reportId`, `revision`, `auditId`, `counts` and `actorGate`. Verify that report ID and revision match your submitted request. Treat transport failures, unknown decisions, absent fields or unexpected status/body combinations as HOLD. Reconcile the Apify run history and Data Table before retrying an uncertain request; do not automatically retry a potentially charged operation.
+
+The manual preview is not a live webhook result: it sets `previewOnly: true`, `ledgerRecorded: false` and `mayContinue: false`, including for a passing quotation. None of these decisions authorizes publication or replaces editorial review.
+
 ## Project and feedback
 
 - [Join the Product Hunt discussion: how do you verify citations in RAG?](https://www.producthunt.com/p/knowledge-ai-exact-citation/how-do-you-verify-ai-generated-citations-in-rag-pipelines) — share practical feedback on quotation attribution and automation.

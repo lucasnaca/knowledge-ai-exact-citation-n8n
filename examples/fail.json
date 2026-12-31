@@ -1,0 +1,20 @@
+{
+  "reportId": "demo-fail",
+  "revision": 1,
+  "records": [
+    {
+      "id": "policy-v1",
+      "text": "Quarterly exports are available to paid accounts."
+    },
+    {
+      "id": "exception-v1",
+      "text": "Trial accounts are excluded from exports."
+    }
+  ],
+  "citations": [
+    {
+      "recordId": "policy-v1",
+      "quote": "Trial accounts are excluded from exports."
+    }
+  ]
+}

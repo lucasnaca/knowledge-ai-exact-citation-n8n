@@ -4,6 +4,10 @@ An importable **31-node workflow** for verifying literal quotations in supplied 
 
 [Download the workflow JSON](workflows/exact-citation-r29.json) · [PASS input](examples/pass.json) · [FAIL input](examples/fail.json)
 
+## Developer quickstart
+
+[Read the RAG quotation verification tutorial](guides/rag-quotation-verification.md) or use the [Python API example](examples/direct_api.py) directly, with no dependencies outside the standard library. The example supports a local dry-run without using credits.
+
 ## Why use it?
 
 A generated report can contain a real quotation but attribute it to the wrong document. Exact Citation checks the quotation against its declared record and can identify alternative exact-match source candidates. It does not use another LLM. This is literal quotation verification, **not** factual verification, semantic entailment, source credibility or permission to publish.

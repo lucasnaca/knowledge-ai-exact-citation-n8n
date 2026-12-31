@@ -6,6 +6,8 @@ An importable **31-node workflow** for verifying literal quotations in supplied 
 
 ## Developer quickstart
 
+[Try the interactive Citation Lab](https://knowledge-ai-citation-lab.flashybrook512.chatgpt.site) — test three fictional quotation-attribution scenarios in your browser with no account or API credits. This simplified demo is not the production Actor.
+
 [Read the RAG quotation verification tutorial](guides/rag-quotation-verification.md) or use the [Python API example](examples/direct_api.py) directly, with no dependencies outside the standard library. The example supports a local dry-run without using credits.
 
 ## Why use it?

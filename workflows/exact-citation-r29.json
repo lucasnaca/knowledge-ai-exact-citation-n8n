@@ -1,0 +1,938 @@
+{
+  "name": "Gate AI report quotations with Apify Exact Citation and Data Table",
+  "active": false,
+  "nodes": [
+    {
+      "id": "d7d77ac4-8483-48b8-9eed-31773d255f40",
+      "name": "Receive authenticated report",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        775,
+        200
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "citation-editorial-audit",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "89fc101d-bb40-45be-815c-0f89bcc27d6f",
+      "name": "Validate report and citation references",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1255,
+        340
+      ],
+      "parameters": {
+        "jsCode": "// Reject malformed or oversized requests before any paid request.\nconst items = $input.all();\nconst b = items.length === 1 ? items[0].json.body : null;\nconst fail = (issues) => [{json:{valid:false,decision:'INVALID_REQUEST',mayContinue:false,issues}}];\nconst object = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);\nconst id = (v) => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(v);\nconst nonblank = (v,max) => typeof v === 'string' && v.length <= max && v.trim().length > 0;\nif (!object(b)) return fail(['Send a JSON object in the request body.']);\nlet issues=[];\nif (!id(b.reportId)) issues.push('reportId: use an opaque ID (1-80 letters, digits, dots, underscores, colons or hyphens).');\nif (!Number.isSafeInteger(b.revision) || b.revision < 1 || b.revision > 1000000) issues.push('revision: positive integer up to 1000000.');\nif (!Array.isArray(b.records) || b.records.length < 1 || b.records.length > 500) issues.push('records: supply 1-500 source records.');\nif (!Array.isArray(b.citations) || b.citations.length < 1 || b.citations.length > 300) issues.push('citations: supply 1-300 quotations.');\nif (issues.length) return fail(issues);\nconst ids=new Set();\nfor (let i=0;i<b.records.length;i++) {\n  const r=b.records[i];\n  if (!object(r) || !id(r.id) || !nonblank(r.text,100000)) { issues.push('records['+i+']: invalid id or text.');continue; }\n  if (ids.has(r.id)) issues.push('records['+i+']: duplicate record id.');\n  ids.add(r.id);\n}\nfor (let i=0;i<b.citations.length;i++) {\n  const c=b.citations[i];\n  if (!object(c) || !id(c.recordId) || !ids.has(c.recordId) || !nonblank(c.quote,10000)) issues.push('citations['+i+']: invalid quote or unavailable recordId.');\n}\nif (issues.length) return fail(issues.slice(0,25));\nconst actorInput={diagnoseMissingQuotes:true,records:b.records.map(({id,text})=>({id,text})),citations:b.citations.map(({recordId,quote})=>({recordId,quote}))};\n// Conservative bound: 300,000 serialized UTF-16 units is at most 900,000 UTF-8 bytes.\nif (JSON.stringify(actorInput).length>300000) return fail(['Combined source and quotation text exceeds the template budget.']);\nreturn [{json:{previewOnly:items[0].json.previewOnly===true,replayResponse:items[0].json.previewOnly===true?items[0].json.replayResponse:null,valid:true,reportId:b.reportId,revision:b.revision,actorInput,receivedAt:new Date().toISOString()}}];"
+      }
+    },
+    {
+      "id": "193c5478-1af8-436a-99d7-b7fd98253046",
+      "name": "Input valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1515,
+        340
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "operation": "equal",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e42e9b19-8cb2-4368-97b8-af8d104ab4c1",
+      "name": "Reject invalid request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1515,
+        700
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {decision:$json.decision,mayContinue:false,issues:$json.issues} }}",
+        "options": {
+          "responseCode": 400,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "379eb1e8-5f53-4af8-91b3-f060c964d37b",
+      "name": "Run Exact Citation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2015,
+        160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/GONP3jugg0axmZ2v9/run-sync-get-dataset-items?build=0.10.1&restartOnError=false&forcePermissionLevel=LIMITED_PERMISSIONS&timeout=45&memory=512&maxTotalChargeUsd=0.05&format=json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.actorInput) }}",
+        "options": {
+          "timeout": 55000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "0700c668-f2fe-48a3-8f13-40f746319b7f",
+      "name": "Verify complete Actor report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2255,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const input=$('Validate report and citation references').first().json.actorInput;\nconst requested=input.citations;\nconst bad=(reason)=>[{json:{completed:false,gate:null,reason,verified:[],review:[]}}];\nconst items=$input.all();\nif(items.length!==1)return bad('UNEXPECTED_RESPONSE_COUNT');\nconst res=items[0].json;\nif(!Number.isInteger(res.statusCode)||![200,201].includes(res.statusCode)||!Array.isArray(res.body)||res.body.length!==1)return bad('UNEXPECTED_HTTP_OR_DATASET');\nconst out=res.body[0],report=out?.report,s=report?.summary,t=out?.summary;\nif(out?.product!=='exact-citation'||out?.schemaVersion!=='0.3.0'||report?.product!==out.product||report?.schemaVersion!==out.schemaVersion||!s||!t||!Array.isArray(report.findings))return bad('UNSUPPORTED_REPORT_SCHEMA');\nif(!['PASS','REVIEW','FAIL'].includes(s.gate)||out.gate!==s.gate||t.gate!==s.gate||s.citations!==requested.length||t.citations!==requested.length||report.findings.length!==requested.length)return bad('INCOMPLETE_REPORT');\nconst normalize=s=>s.normalize('NFC').replace(/\\s+/gu,' ').trim();\nconst corpus=input.records.map(r=>normalize(r.text));\nconst rowById=new Map(input.records.map((r,i)=>[r.id,i+1]));\nconst quotes=requested.map(c=>normalize(c.quote));\nconst counts=Object.create(null);\nconst usable=s=>/(?![\\p{Default_Ignorable_Code_Point}\\u2800])[\\p{L}\\p{N}\\p{P}\\p{S}]/u.test(s);\nconst ignored=/[\\p{Cc}\\p{Cf}\\p{Default_Ignorable_Code_Point}\\p{Noncharacter_Code_Point}\\u2800]/u;\nfunction validQuote(raw,q){\n  if(!usable(raw)||!raw.isWellFormed())return false;\n  let points=0,space=false;\n  for(const ch of q){if(ch===' '){if(points)space=true;continue;}if(ignored.test(ch))continue;\n    points+=space?2:1;space=false;if(points>=12)return true;}\n  return false;\n}\nif(s.records!==input.records.length||t.records!==input.records.length||\n  report.policy?.diagnoseMissingQuotes!==true||report.policy?.minNormalizedQuoteCodePoints!==12||\n  report.policy?.normalization!=='NFC, collapsed whitespace, trim'||\n  report.policy?.offsetUnit!=='UTF-16 code units in normalized text')return bad('CONTRACT_MISMATCH');\nconst seen=new Set(),verified=[],review=[];\nlet diagnosticFindings=0,found=0,none=0,incomplete=0;\nfor(const f of report.findings){\n const row=f?.citationRow,status=f?.status;\n if(!Number.isInteger(row)||row<1||row>requested.length||seen.has(row)||typeof status!=='string'||!/^[A-Z][A-Z0-9_]{0,63}$/.test(status))return bad('INVALID_FINDING');\n seen.add(row);\n const wanted=requested[row-1], q=quotes[row-1], cr=rowById.get(wanted.recordId), raw=input.records[cr-1].text;\n const body=corpus[cr-1];\n const start=body.indexOf(q);\n const expected=!validQuote(wanted.quote,q)?'INVALID_CITATION':\n   !usable(raw)||!raw.isWellFormed()?'UNUSABLE_RECORD_TEXT':start<0?'QUOTE_NOT_FOUND':'VERIFIED_EXACT';\n if(status!==expected||f.severity!==(status==='VERIFIED_EXACT'?'info':'error')||\n    (status==='INVALID_CITATION'?f.corpusRow!==undefined:f.corpusRow!==cr))return bad('FINDING_PROOF_MISMATCH');\n if(status==='VERIFIED_EXACT'&&(f.matchStartUtf16!==start||f.matchEndUtf16Exclusive!==start+q.length||\n   f.multipleMatches!==(start+q.length<body.length&&body.indexOf(q,start+1)!==-1)))return bad('MATCH_PROOF_MISMATCH');\n counts[status]=(counts[status]??0)+1;\n const entry={citationRow:row,recordId:requested[row-1].recordId,status};\n if(['QUOTE_NOT_FOUND','UNKNOWN_RECORD'].includes(status)){\n   const m=f.remediation,rows=m?.candidateCorpusRows;\n   if(!m||!['CANDIDATE_SOURCE_FOUND','NO_CANDIDATE_IN_ELIGIBLE_CORPUS','SEARCH_INCOMPLETE'].includes(m.status)||typeof m.complete!=='boolean'||!Array.isArray(rows)||rows.length>5||rows.some((r,i)=>!Number.isInteger(r)||r<1||r>input.records.length||(i>0&&r<=rows[i-1])||r===f.corpusRow)||!Number.isInteger(m.matchedRecordsLowerBound)||m.matchedRecordsLowerBound<rows.length||m.matchedRecordsLowerBound>input.records.length||rows.length!==Math.min(5,m.matchedRecordsLowerBound)||m.candidatesTruncated!==(m.matchedRecordsLowerBound>5)||m.status!==(!m.complete?'SEARCH_INCOMPLETE':m.matchedRecordsLowerBound>0?'CANDIDATE_SOURCE_FOUND':'NO_CANDIDATE_IN_ELIGIBLE_CORPUS'))return bad('INVALID_REMEDIATION');\n   if(rows.some(r=>!corpus[r-1].includes(q)||!usable(input.records[r-1].text)||!input.records[r-1].text.isWellFormed()))return bad('CANDIDATE_PROOF_MISMATCH');\n   diagnosticFindings++;if(m.matchedRecordsLowerBound>0)found++;else if(m.complete)none++;if(!m.complete)incomplete++;\n   entry.remediation={status:m.status,complete:m.complete,candidateSources:rows.map(r=>({corpusRow:r,recordId:input.records[r-1].id})),matchedRecordsLowerBound:m.matchedRecordsLowerBound,candidatesTruncated:m.candidatesTruncated};\n }else if(f.remediation!==undefined)return bad('INVALID_REMEDIATION');\n (status==='VERIFIED_EXACT'?verified:review).push(entry);\n}\nif(s.verified!==verified.length||t.verified!==verified.length||s.failed!==review.length||t.failed!==review.length||(s.gate==='PASS'&&review.length!==0))return bad('INCONSISTENT_COUNTS');\nconst exactCounts=v=>v&&Object.keys(v).length===Object.keys(counts).length&&Object.keys(counts).every(k=>Object.hasOwn(v,k)&&v[k]===counts[k]);\nif(!exactCounts(s.statusCounts)||!exactCounts(t.statusCounts)||s.gate!==(review.length?'FAIL':'PASS'))return bad('INVALID_STATUS_COUNTS');\nconst m=s.remediation,u=t.remediation;\nconst statsOk=v=>v&&v.eligibleFindings===diagnosticFindings&&v.candidatesFound===found&&v.noCandidateFound===none&&v.incompleteSearches===incomplete&&Number.isInteger(v.searchWork)&&v.searchWork>=0&&v.maxSearchWork===20000000&&v.searchWork<=v.maxSearchWork;\nif(!statsOk(m)||!statsOk(u)||m.searchWork!==u.searchWork)return bad('INVALID_REMEDIATION_SUMMARY');\nverified.sort((a,b)=>a.citationRow-b.citationRow);\nreview.sort((a,b)=>a.citationRow-b.citationRow);\nreturn [{json:{completed:true,gate:s.gate,reason:null,verified,review}}];"
+      }
+    },
+    {
+      "id": "0dea3f3c-4c06-4536-b02e-ba601f712590",
+      "name": "Classify unavailable audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2255,
+        610
+      ],
+      "parameters": {
+        "jsCode": "// Do not echo upstream error messages, source text or credentials.\nreturn [{json:{completed:false,gate:null,reason:'ACTOR_REQUEST_FAILED_OR_TIMED_OUT',verified:[],review:[]}}];"
+      }
+    },
+    {
+      "id": "6d5f9692-aec9-4baa-a01e-00aeda3d7f1c",
+      "name": "Every quotation verified?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        2515,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.completed === true && $json.gate === \"PASS\" && $json.review.length === 0 }}",
+              "operation": "equal",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "66e5b699-b9f8-470b-92d6-1b88f8156951",
+      "name": "Prepare editorial handoff",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2755,
+        120
+      ],
+      "parameters": {
+        "jsCode": "const a=$input.first().json;\nreturn [{json:{...a,decision:'READY_FOR_EDITORIAL_REVIEW',mayContinue:true,httpStatus:200,corrections:[],nextAction:'Review factual claims, context and usage rights before publication.'}}];"
+      }
+    },
+    {
+      "id": "b0aec7ae-624d-4405-ac67-60750e408ee0",
+      "name": "Build source-specific correction queue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2755,
+        490
+      ],
+      "parameters": {
+        "jsCode": "const a=$input.first().json;\nif(!a.completed)return [{json:{...a,decision:'AUDIT_UNAVAILABLE',mayContinue:false,httpStatus:502,corrections:[],nextAction:'Inspect your Apify run history and configuration before retrying. Never automatically retry a timed-out paid request.'}}];\nconst grouped=new Map();\nfor (const entry of a.review) {\n if(!grouped.has(entry.recordId))grouped.set(entry.recordId,[]);\n grouped.get(entry.recordId).push({citationRow:entry.citationRow,status:entry.status,...(entry.remediation?{remediation:entry.remediation}:{}),action:'Compare the exact quotation with the authorized source; correct the text or source record after checking the intended original source. Candidate source rows are not automatically accepted.'});\n}\nconst corrections=[...grouped].map(([recordId,citations])=>({recordId,citations}));\nreturn [{json:{...a,decision:'HOLD_FOR_CORRECTION',mayContinue:false,httpStatus:200,corrections,nextAction:corrections.length?'Correct the listed quotation rows, increment the report revision and submit again.':'Review the non-PASS Actor gate before submitting again.'}}];"
+      }
+    },
+    {
+      "id": "3dd03694-e974-4159-bc95-945137262910",
+      "name": "Assemble auditable decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3015,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const a=$input.first().json;\nconst r=$('Validate report and citation references').first().json;\nreturn [{json:{httpStatus:a.httpStatus,reportId:r.reportId,revision:r.revision,auditId:'audit-'+String($execution.id),receivedAt:r.receivedAt,decision:a.decision,previewOnly:r.previewOnly===true,mayContinue:r.previewOnly===true?false:a.mayContinue,actorGate:a.gate,reason:a.reason,counts:{requested:r.actorInput.citations.length,verified:a.completed?a.verified.length:null,needsCorrection:a.completed?a.review.length:null},verified:a.verified,corrections:a.corrections,nextAction:a.nextAction,scope:'Literal quotation matching only. Not factual verification, semantic entailment, source credibility or permission to publish.'}}];"
+      }
+    },
+    {
+      "id": "d7846490-ae4a-4ec8-bf33-7ee7c0b73036",
+      "name": "Minimize data for audit ledger",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3515,
+        480
+      ],
+      "parameters": {
+        "jsCode": "const a=$input.first().json;\n// Only opaque identifiers, decision metadata and citation row numbers enter Data Table.\nreturn [{json:{audit_id:a.auditId,report_id:a.reportId,revision:a.revision,received_at:a.receivedAt,decision:a.decision,actor_gate:a.actorGate??'UNAVAILABLE',citations:a.counts.requested,verified:a.counts.verified??null,needs_correction:a.counts.needsCorrection??null,review_rows:a.corrections.flatMap(g=>g.citations.map(x=>x.citationRow)).sort((x,y)=>x-y).join(',')||'NONE',reason:a.reason??'NONE'}}];"
+      }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_DATA_TABLE_ID",
+          "mode": "id"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "audit_id",
+              "displayName": "audit_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "report_id",
+              "displayName": "report_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "received_at",
+              "displayName": "received_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "actor_gate",
+              "displayName": "actor_gate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "citations",
+              "displayName": "citations",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "verified",
+              "displayName": "verified",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "needs_correction",
+              "displayName": "needs_correction",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "review_rows",
+              "displayName": "review_rows",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {},
+        "operation": "insert",
+        "resource": "row"
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3755,
+        480
+      ],
+      "id": "8d78da44-9460-4c9e-911c-85bc7dc722a4",
+      "name": "Insert audit in native Data Table",
+      "retryOnFail": false,
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a5fa55f6-52f2-4b16-92eb-d3791e9bc9c9",
+      "name": "Ledger returned the audit row?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        4235,
+        480
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.confirmed === true }}",
+              "operation": "equal",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d5a72b9d-08f8-47e1-9fbe-ffe1bd629d32",
+      "name": "Return recorded editorial decision",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        4495,
+        280
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ (()=>{ const {httpStatus,...audit}=$('Assemble auditable decision').first().json;return {...audit,ledgerRecorded:true}; })() }}",
+        "options": {
+          "responseCode": "={{ $('Assemble auditable decision').first().json.httpStatus }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "82f69bbc-985c-4ec4-87e5-c4cdd609290e",
+      "name": "Hold when audit ledger unavailable",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        4495,
+        690
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {reportId:$('Assemble auditable decision').first().json.reportId,revision:$('Assemble auditable decision').first().json.revision,auditId:$('Assemble auditable decision').first().json.auditId,decision:'AUDIT_LEDGER_UNAVAILABLE',mayContinue:false,ledgerRecorded:false,nextAction:'Check the audit table and Apify run history before retrying; the Actor may already have run and the sheet write may have had an uncertain outcome.'} }}",
+        "options": {
+          "responseCode": 503,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "a32d63d7-d446-5681-bd36-175522b2685f",
+      "name": "Run credential-free demo",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        775,
+        540
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "2c511fd1-08ac-56ab-8ba8-f0d325c6c41e",
+      "name": "Choose synthetic quotation sample",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1015,
+        540
+      ],
+      "parameters": {
+        "jsCode": "// Set DEMO to PASS or FAIL. Fixtures generated by the local Exact Citation engine; not a live response.\nconst DEMO='FAIL';\nconst fixtures={\"PASS\":{\"body\":{\"reportId\":\"demo-pass\",\"revision\":1,\"records\":[{\"id\":\"policy-v1\",\"text\":\"Quarterly exports are available to paid accounts.\"},{\"id\":\"exception-v1\",\"text\":\"Trial accounts are excluded from exports.\"}],\"citations\":[{\"recordId\":\"policy-v1\",\"quote\":\"Quarterly exports are available to paid accounts.\"}]},\"response\":{\"statusCode\":201,\"body\":[{\"product\":\"exact-citation\",\"schemaVersion\":\"0.3.0\",\"gate\":\"PASS\",\"summary\":{\"gate\":\"PASS\",\"records\":2,\"citations\":1,\"verified\":1,\"failed\":0,\"statusCounts\":{\"VERIFIED_EXACT\":1},\"remediation\":{\"eligibleFindings\":0,\"candidatesFound\":0,\"noCandidateFound\":0,\"incompleteSearches\":0,\"searchWork\":0,\"maxSearchWork\":20000000}},\"report\":{\"product\":\"exact-citation\",\"schemaVersion\":\"0.3.0\",\"summary\":{\"gate\":\"PASS\",\"records\":2,\"citations\":1,\"verified\":1,\"failed\":0,\"statusCounts\":{\"VERIFIED_EXACT\":1},\"remediation\":{\"eligibleFindings\":0,\"candidatesFound\":0,\"noCandidateFound\":0,\"incompleteSearches\":0,\"searchWork\":0,\"maxSearchWork\":20000000}},\"findings\":[{\"citationRow\":1,\"corpusRow\":1,\"status\":\"VERIFIED_EXACT\",\"matchStartUtf16\":0,\"matchEndUtf16Exclusive\":49,\"multipleMatches\":false,\"severity\":\"info\"}],\"policy\":{\"normalization\":\"NFC, collapsed whitespace, trim\",\"offsetUnit\":\"UTF-16 code units in normalized text\",\"minNormalizedQuoteCodePoints\":12,\"maxQuoteUtf16Units\":20000,\"maxSearchWork\":100000000,\"diagnoseMissingQuotes\":true,\"maxDiagnosticCandidates\":5,\"maxDiagnosticSearchWork\":20000000},\"interpretation\":\"Checks only whether a supplied quote occurs within the record identified by recordId, after Unicode NFC and whitespace normalization. Case and punctuation are significant. Control, format, default-ignorable and noncharacter code points, and Braille blanks never satisfy the minimum quote length. Offsets refer to normalized text, not raw input. Does not establish claim support, veracity, author identity, or license. Quotes and source IDs are not reproduced.\"}}]}},\"FAIL\":{\"body\":{\"reportId\":\"demo-fail\",\"revision\":1,\"records\":[{\"id\":\"policy-v1\",\"text\":\"Quarterly exports are available to paid accounts.\"},{\"id\":\"exception-v1\",\"text\":\"Trial accounts are excluded from exports.\"}],\"citations\":[{\"recordId\":\"policy-v1\",\"quote\":\"Trial accounts are excluded from exports.\"}]},\"response\":{\"statusCode\":201,\"body\":[{\"product\":\"exact-citation\",\"schemaVersion\":\"0.3.0\",\"gate\":\"FAIL\",\"summary\":{\"gate\":\"FAIL\",\"records\":2,\"citations\":1,\"verified\":0,\"failed\":1,\"statusCounts\":{\"QUOTE_NOT_FOUND\":1},\"remediation\":{\"eligibleFindings\":1,\"candidatesFound\":1,\"noCandidateFound\":0,\"incompleteSearches\":0,\"searchWork\":176,\"maxSearchWork\":20000000}},\"report\":{\"product\":\"exact-citation\",\"schemaVersion\":\"0.3.0\",\"summary\":{\"gate\":\"FAIL\",\"records\":2,\"citations\":1,\"verified\":0,\"failed\":1,\"statusCounts\":{\"QUOTE_NOT_FOUND\":1},\"remediation\":{\"eligibleFindings\":1,\"candidatesFound\":1,\"noCandidateFound\":0,\"incompleteSearches\":0,\"searchWork\":176,\"maxSearchWork\":20000000}},\"findings\":[{\"citationRow\":1,\"corpusRow\":1,\"status\":\"QUOTE_NOT_FOUND\",\"severity\":\"error\",\"remediation\":{\"status\":\"CANDIDATE_SOURCE_FOUND\",\"complete\":true,\"candidateCorpusRows\":[2],\"matchedRecordsLowerBound\":1,\"candidatesTruncated\":false}}],\"policy\":{\"normalization\":\"NFC, collapsed whitespace, trim\",\"offsetUnit\":\"UTF-16 code units in normalized text\",\"minNormalizedQuoteCodePoints\":12,\"maxQuoteUtf16Units\":20000,\"maxSearchWork\":100000000,\"diagnoseMissingQuotes\":true,\"maxDiagnosticCandidates\":5,\"maxDiagnosticSearchWork\":20000000},\"interpretation\":\"Checks only whether a supplied quote occurs within the record identified by recordId, after Unicode NFC and whitespace normalization. Case and punctuation are significant. Control, format, default-ignorable and noncharacter code points, and Braille blanks never satisfy the minimum quote length. Offsets refer to normalized text, not raw input. Does not establish claim support, veracity, author identity, or license. Quotes and source IDs are not reproduced.\"}}]}}};\nif(!Object.keys(fixtures).includes(DEMO))throw Error('Use PASS or FAIL');\nreturn [{json:{body:fixtures[DEMO].body,previewOnly:true,replayResponse:fixtures[DEMO].response}}];"
+      }
+    },
+    {
+      "id": "7c208019-290c-5900-9036-cebe1e70cb4b",
+      "name": "Isolate authenticated request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1015,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const b=$input.all();return [{json:{body:b.length===1?b[0].json.body:null,previewOnly:false}}];"
+      }
+    },
+    {
+      "id": "d34663b6-3146-5d28-a944-86b400e4c7cc",
+      "name": "Use demo response?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1775,
+        260
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.previewOnly === true }}",
+              "operation": "equal",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e0590de2-7537-57d5-a700-027e7db400de",
+      "name": "Replay engine-generated response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2015,
+        460
+      ],
+      "parameters": {
+        "jsCode": "const c=$input.first().json;if(c.previewOnly!==true||!c.replayResponse)throw Error('REPLAY_ONLY');return [{json:c.replayResponse}];"
+      }
+    },
+    {
+      "id": "71f8fb6e-839f-536b-8e21-ecda19c4418d",
+      "name": "Demo only — no ledger?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        3255,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.previewOnly === true }}",
+              "operation": "equal",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "865dde94-5fa0-5790-aaa5-0e8bdbfcad6d",
+      "name": "Inspect demo decision and corrections",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3515,
+        100
+      ],
+      "parameters": {
+        "jsCode": "const a=$input.first().json;if(a.previewOnly!==true)throw Error('REPLAY_ONLY');return [{json:{...a,ledgerRecorded:false,mayContinue:false,previewOnly:true,nextAction:'Demo only. Connect credentials and test the authenticated webhook before using a real report.'}}];"
+      }
+    },
+    {
+      "id": "7d1f0996-355a-5246-b225-0f91cc1863f1",
+      "name": "Overview and setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -140
+      ],
+      "parameters": {
+        "content": "## Gate AI report quotations before editorial review\n### How it works\nAccept an authenticated report and check quotations with Exact Citation. The workflow independently verifies findings, offsets, source candidates and counts against the supplied text. Passing citations proceed only to editorial review; failures generate a correction queue. A native n8n Data Table stores only decision metadata. A failed or ambiguous write acknowledgment holds the report. The demo uses fictional inputs and never writes.\n\n### Setup\n1. Import inactive. Run the credential-free demo; choose PASS or FAIL in Choose synthetic quotation sample. Both previews cannot release.\n2. Configure Header Auth and a restricted Apify Bearer credential. Build 0.10.1 is pinned; request cap USD 0.05.\n3. Create a private Data Table: audit_id, report_id, decision, actor_gate, review_rows, reason (String); revision, citations, verified, needs_correction (Number); received_at (Datetime). Select it in Insert audit in native Data Table.\n4. Test the authenticated webhook with fictional reportId, revision, records (id, text), citations (recordId, quote). Confirm successful and held decisions and ledger errors before activation.\n\n### Customization tips\nLiteral matching is not factual verification. Do not automatically retry uncertain paid calls or ledger writes. Keep audit retention bounded and reconcile uncertain results manually.",
+        "width": 650,
+        "height": 1140,
+        "color": 1
+      }
+    },
+    {
+      "id": "3bfc4e28-6939-5839-b9a7-3195d3644b86",
+      "name": "1 · Receive live or demo",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        735,
+        0
+      ],
+      "parameters": {
+        "content": "## 1 · Receive live or demo\nAuthenticate live requests; the manual trigger loads a fictional, offline sample. Caller input cannot choose demo mode.",
+        "width": 450,
+        "height": 905,
+        "color": 7
+      }
+    },
+    {
+      "id": "7665c2e0-d77c-5d13-8d33-995a33fe1eb5",
+      "name": "2 · Validate input",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1215,
+        0
+      ],
+      "parameters": {
+        "content": "## 2 · Validate input\nReject malformed IDs, unknown references and oversized reports before any paid request. Invalid live submissions return HTTP 400.",
+        "width": 480,
+        "height": 905,
+        "color": 7
+      }
+    },
+    {
+      "id": "6862b8c4-c75d-5ace-b5c7-92acb4f2580d",
+      "name": "3 · Verify quotes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1735,
+        0
+      ],
+      "parameters": {
+        "content": "## 3 · Verify quotes\nCall the pinned Actor once or replay a sample. Independently check literal matches, offsets, candidate rows, counts and response contract. Hold inconsistencies.",
+        "width": 675,
+        "height": 905,
+        "color": 7
+      }
+    },
+    {
+      "id": "ed86b40c-c31d-5533-840a-cbd4c19f1da1",
+      "name": "4 · Build editorial decision",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2475,
+        0
+      ],
+      "parameters": {
+        "content": "## 4 · Build editorial decision\nRoute passing quotations to human editorial review and group missing or ambiguous quotations by source. Candidate references never turn a failure into a pass.",
+        "width": 715,
+        "height": 905,
+        "color": 7
+      }
+    },
+    {
+      "id": "f851f053-9680-5a87-b09d-7e370a9beb34",
+      "name": "5 · Preview or record audit",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3215,
+        0
+      ],
+      "parameters": {
+        "content": "## 5 · Preview or record audit\nDemo never writes. Live inserts minimal metadata into a native Data Table and checks every field of the acknowledgment. Uncertain writes hold; do not retry automatically.",
+        "width": 1175,
+        "height": 905,
+        "color": 7
+      }
+    },
+    {
+      "id": "6548b133-4137-5c81-bdd5-b7aa65b7d8d4",
+      "name": "6 · Return final status",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4455,
+        0
+      ],
+      "parameters": {
+        "content": "## 6 · Return final status\nReturn the recorded decision or a 503 hold if the ledger cannot be verified. A passing gate is not publication approval.",
+        "width": 345,
+        "height": 905,
+        "color": 7
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function equal(k,a,b){\n if(k==='received_at')return typeof a==='string'&&Number.isFinite(Date.parse(a))&&Date.parse(a)===Date.parse(b);\n if(['revision','citations','verified','needs_correction'].includes(k))return b===null?a===null:typeof a==='number'&&Number.isSafeInteger(a)&&a===b;\n return typeof a==='string'&&a===b;\n}\nfunction same(row,expected){return row&&Number.isSafeInteger(row.id)&&row.id>0&&Object.keys(expected).every(k=>Object.hasOwn(row,k)&&equal(k,row[k],expected[k]));}\nconst expected=$('Minimize data for audit ledger').first().json;\nconst rows=$input.all().map(x=>x.json);\nconst confirmed=rows.length===1&&same(rows[0],expected);\nreturn [{json:{confirmed,reason:confirmed?null:'LEDGER_ACKNOWLEDGMENT_MISMATCH'}}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3995,
+        480
+      ],
+      "id": "a93b3ebe-7990-5540-9b5c-4bf88585bcc5",
+      "name": "Verify ledger acknowledgment"
+    }
+  ],
+  "connections": {
+    "Receive authenticated report": {
+      "main": [
+        [
+          {
+            "node": "Isolate authenticated request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate report and citation references": {
+      "main": [
+        [
+          {
+            "node": "Input valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input valid?": {
+      "main": [
+        [
+          {
+            "node": "Use demo response?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject invalid request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Exact Citation": {
+      "main": [
+        [
+          {
+            "node": "Verify complete Actor report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify unavailable audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify complete Actor report": {
+      "main": [
+        [
+          {
+            "node": "Every quotation verified?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify unavailable audit": {
+      "main": [
+        [
+          {
+            "node": "Every quotation verified?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every quotation verified?": {
+      "main": [
+        [
+          {
+            "node": "Prepare editorial handoff",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build source-specific correction queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare editorial handoff": {
+      "main": [
+        [
+          {
+            "node": "Assemble auditable decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build source-specific correction queue": {
+      "main": [
+        [
+          {
+            "node": "Assemble auditable decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assemble auditable decision": {
+      "main": [
+        [
+          {
+            "node": "Demo only — no ledger?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Minimize data for audit ledger": {
+      "main": [
+        [
+          {
+            "node": "Insert audit in native Data Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger returned the audit row?": {
+      "main": [
+        [
+          {
+            "node": "Return recorded editorial decision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hold when audit ledger unavailable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Isolate authenticated request": {
+      "main": [
+        [
+          {
+            "node": "Validate report and citation references",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run credential-free demo": {
+      "main": [
+        [
+          {
+            "node": "Choose synthetic quotation sample",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose synthetic quotation sample": {
+      "main": [
+        [
+          {
+            "node": "Validate report and citation references",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use demo response?": {
+      "main": [
+        [
+          {
+            "node": "Replay engine-generated response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run Exact Citation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replay engine-generated response": {
+      "main": [
+        [
+          {
+            "node": "Verify complete Actor report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Demo only — no ledger?": {
+      "main": [
+        [
+          {
+            "node": "Inspect demo decision and corrections",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Minimize data for audit ledger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify ledger acknowledgment": {
+      "main": [
+        [
+          {
+            "node": "Ledger returned the audit row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert audit in native Data Table": {
+      "main": [
+        [
+          {
+            "node": "Verify ledger acknowledgment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hold when audit ledger unavailable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {}
+}

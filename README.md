@@ -1,2 +1,47 @@
-# knowledge-ai-exact-citation-n8n
-Knowledge.AI — importable n8n workflow for deterministic RAG quotation auditing and editorial review with Apify Exact Citation.
+# Knowledge.AI — Exact Citation for n8n (R29)
+
+An importable **31-node workflow** for verifying literal quotations in supplied RAG source records before editorial review. It calls the [Exact Citation Actor on Apify](https://apify.com/knowledge.ai/knowledge-exact-citation), independently checks the returned audit contract, groups corrections by source and records minimal decision metadata in an n8n Data Table.
+
+[Download the workflow JSON](workflows/exact-citation-r29.json) · [PASS input](examples/pass.json) · [FAIL input](examples/fail.json)
+
+## Why use it?
+
+A generated report can contain a real quotation but attribute it to the wrong document. Exact Citation checks the quotation against its declared record and can identify alternative exact-match source candidates. It does not use another LLM. This is literal quotation verification, **not** factual verification, semantic entailment, source credibility or permission to publish.
+
+## Try the preview before connecting any accounts
+
+1. Download `workflows/exact-citation-r29.json` and import it into an n8n instance supporting the native Data Table node (and the node versions in the included export).
+2. Keep the workflow inactive. Manually run **Run credential-free demo**. The default synthetic sample is FAIL; change the constant `DEMO` to `PASS` in **Choose synthetic quotation sample** to test the other branch.
+3. Inspect **Inspect demo decision and corrections**. The offline demo replays engine-generated fixtures, makes no paid Actor call and never writes to the ledger. Preview is always blocked from release, even when quotations pass.
+
+## Connect the live workflow
+
+1. Configure **Header Auth** on **Receive authenticated report** with a unique secret you generate. Do not expose it in workflow JSON.
+2. Create an Apify API token restricted to this Actor and configure it as an n8n HTTP Bearer Auth credential on **Run Exact Citation**. The exported workflow pins Actor build 0.10.1, restricts permissions, uses a USD 0.05 maximum-charge request parameter, and has no automatic paid-request retries. Check current Actor pricing and your Apify account limits before running. A capped, interrupted or timed-out run must not be treated as success.
+3. Create a private native n8n Data Table with the following columns, and select it in **Insert audit in native Data Table** (replace the placeholder ID).
+
+| Type | Columns |
+|---|---|
+| String | audit_id, report_id, decision, actor_gate, review_rows, reason |
+| Number | revision, citations, verified, needs_correction |
+| DateTime | received_at |
+
+4. Send an authenticated POST to the webhook URL displayed in your n8n instance, using [examples/pass.json](examples/pass.json) and [examples/fail.json](examples/fail.json). Set Content-Type to application/json and the header you configured in step 1. Test the webhook before activating it; use only fictional or authorized source material. Verify the audit entry and decision for both cases. Test unavailable Actor and ledger failure before production.
+
+## What to expect
+
+| Example | Literal citation verdict | Live editorial decision |
+|---|---|---|
+| PASS | Quotation matches the declared record | READY_FOR_EDITORIAL_REVIEW |
+| FAIL | Quotation occurs in a different supplied record | HOLD_FOR_CORRECTION |
+
+Invalid input receives HTTP 400; an unavailable/inconsistent Actor report or uncertain ledger write holds the request. A passing citation is only a handoff for human editorial review. Never automatically accept alternative source candidates, retry uncertain charges or publish a report based solely on this gate.
+
+The live template accepts up to 500 supplied records and 300 citations subject to its total payload bound. Inputs use opaque report IDs and explicit revision numbers. The exported workflow does not save successful or failed execution data, and the Data Table receives only audit metadata, not quotation or source text. Review your own n8n and Apify retention, privacy and billing settings before using real content.
+
+## Project and feedback
+
+- [Exact Citation on Apify](https://apify.com/knowledge.ai/knowledge-exact-citation)
+- [File an issue for integration feedback](https://github.com/lucasnaca/knowledge-ai-exact-citation-n8n/issues)
+
+This public repository contains the integration workflow and fictional examples, not the underlying proprietary Actor engine. The native n8n gallery submission is a separate review process. Built by **Knowledge.AI**.

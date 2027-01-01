@@ -14,6 +14,23 @@ An importable **31-node workflow** for verifying literal quotations in supplied 
 
 A generated report can contain a real quotation but attribute it to the wrong document. Exact Citation checks the quotation against its declared record and can identify alternative exact-match source candidates. It does not use another LLM. This is literal quotation verification, **not** factual verification, semantic entailment, source credibility or permission to publish.
 
+## Choose the audit that matches your RAG failure
+
+Quotation accuracy and evidence retention are different checks. A quotation can match its source while a pipeline update silently drops mandatory evidence; conversely, retained evidence does not prove the quotation was correctly attributed.
+
+| What you need to check | Recommended starting point | What the check cannot establish |
+|---|---|---|
+| A generated quotation has the wrong source, or is absent from the supplied source text | [Exact Citation](https://apify.com/knowledge.ai/knowledge-exact-citation) | Factual truth, semantic entailment, or source credibility |
+| A RAG pipeline change loses evidence relative to a source-revision anchor or a prior capture | [Evidence Transit](https://apify.com/knowledge.ai/knowledge-evidence-transit) | That the resulting answer is factually correct |
+| An expected source is missing or empty in a crawl inventory | [Source Coverage](https://apify.com/knowledge.ai/knowledge-source-coverage) | That the missing content is false or that the crawl was complete |
+| Two dataset snapshots need a record-level change audit | [Delta Monitor](https://apify.com/knowledge.ai/knowledge-delta-monitor) | Whether a change was authorized or factually correct |
+
+### A practical two-stage QA pattern
+
+For a fictional RAG release, freeze a known baseline and its required evidence anchors, then compare the candidate capture with Evidence Transit. If required evidence is missing, correct the pipeline before editorial handoff. Separately, use Exact Citation to check any quotations in the candidate report against the supplied source records. A literal quotation pass must not override a failed evidence check, and neither audit grants approval to publish.
+
+This repository implements the quotation-checking stage only; the two-stage pattern is a proposed integration, not an executed combined workflow. Start with the credential-free preview below to understand its decision contract. Use [the Knowledge.AI Store profile](https://apify.com/knowledge.ai) to explore the other published tools and confirm current pricing before running them.
+
 ## Try the preview before connecting any accounts
 
 1. Download `workflows/exact-citation-r29.json` and import it into an n8n instance supporting the native Data Table node (and the node versions in the included export).

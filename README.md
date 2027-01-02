@@ -28,6 +28,8 @@ Quotation accuracy and evidence retention are different checks. A quotation can 
 
 ### Five complementary tools for RAG release review
 
+[Read the five-tool RAG release audit guide](guides/five-tool-rag-release-audit.md).
+
 Start with the two deterministic checks below. Then use Decision Questions, Evidence Resilience and Evidence Budget to explore decision uncertainty, correlated evidence failures and coverage costs using your own declared scenarios. Explore the [Knowledge.AI portfolio on Apify](https://apify.com/knowledge.ai); pricing and usage limits are set by each Actor. Private synthetic QA exercised all five tools with expected results; this is not an external benchmark or a guarantee of factual correctness.
 
 ### A practical two-stage QA pattern

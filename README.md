@@ -22,8 +22,13 @@ Quotation accuracy and evidence retention are different checks. A quotation can 
 |---|---|---|
 | A generated quotation has the wrong source, or is absent from the supplied source text | [Exact Citation](https://apify.com/knowledge.ai/knowledge-exact-citation) | Factual truth, semantic entailment, or source credibility |
 | A RAG pipeline change loses evidence relative to a source-revision anchor or a prior capture | [Evidence Transit](https://apify.com/knowledge.ai/knowledge-evidence-transit) | That the resulting answer is factually correct |
-| An expected source is missing or empty in a crawl inventory | [Source Coverage](https://apify.com/knowledge.ai/knowledge-source-coverage) | That the missing content is false or that the crawl was complete |
-| Two dataset snapshots need a record-level change audit | [Delta Monitor](https://apify.com/knowledge.ai/knowledge-delta-monitor) | Whether a change was authorized or factually correct |
+| What is the cheapest fixed set of questions that separates different declared decision outcomes? | [Decision Questions](https://apify.com/knowledge.ai/knowledge-decision-questions) | Prediction of the actual outcome or answers to unknown questions |
+| Which declared failure domains could break the minimum evidence coverage? | [Evidence Resilience](https://apify.com/knowledge.ai/knowledge-evidence-resilience) | Independent verification of source authenticity or probabilities of failure |
+| What is the least-cost evidence set satisfying declared coverage requirements and failure scenarios? | [Evidence Budget](https://apify.com/knowledge.ai/knowledge-evidence-budget) | Actual collection prices or correctness of caller-declared coverage |
+
+### Five complementary tools for RAG release review
+
+Start with the two deterministic checks below. Then use Decision Questions, Evidence Resilience and Evidence Budget to explore decision uncertainty, correlated evidence failures and coverage costs using your own declared scenarios. Explore the [Knowledge.AI portfolio on Apify](https://apify.com/knowledge.ai); pricing and usage limits are set by each Actor. Private synthetic QA exercised all five tools with expected results; this is not an external benchmark or a guarantee of factual correctness.
 
 ### A practical two-stage QA pattern
 
